@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Gemini Chat</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: #f9fafb;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    .chat-box {
+      width: 700px;
+      height: 80vh;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .chat-header {
+      padding: 16px;
+      font-weight: 600;
+      font-size: 18px;
+      text-align: center;
+      color: #202124;
+      border-bottom: 1px solid #eee;
+      background: #fff;
+    }
+
+    .box-message {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      background: #fafafa;
+      scroll-behavior: smooth;
+    }
+
+    .message {
+      margin: 10px 0;
+      padding: 12px 16px;
+      border-radius: 12px;
+      max-width: 85%;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .user {
+      background: #0078ff;
+      color: #fff;
+      align-self: flex-end;
+      border-bottom-right-radius: 0;
+    }
+
+    .bot {
+      background: #fff;
+      color: #202124;
+      align-self: flex-start;
+      border: 1px solid #e1e1e1;
+      border-bottom-left-radius: 0;
+    }
+
+    .bot code {
+      background: #f3f3f3;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 90%;
+    }
+
+    pre code {
+      display: block;
+      padding: 10px;
+      border-radius: 10px;
+      overflow-x: auto;
+      background: #f6f8fa;
+    }
+
+    form.box-input {
+      display: flex;
+      border-top: 1px solid #eee;
+      padding: 10px;
+      background: #fff;
+    }
+
+    form.box-input input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 20px;
+      font-size: 15px;
+      outline: none;
+      background: #fafafa;
+    }
+
+    form.box-input button {
+      margin-left: 10px;
+      padding: 10px 20px;
+      background: #0078ff;
+      color: white;
+      border: none;
+      border-radius: 20px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: 0.2s;
+    }
+
+    form.box-input button:hover {
+      background: #005fcc;
+    }
+
+    .loading {
+      font-style: italic;
+      color: #888;
+      margin-left: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-box">
+    <div class="chat-header">(Demo)</div>
+    <div class="box-message" id="messages"></div>
+    <form class="box-input" id="chatForm">
+      <input type="text" name="message" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit">Gửi</button>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById("chatForm");
+    const input = form.querySelector('input[name="message"]');
+    const messageBox = document.getElementById("messages");
+
+    function scrollToBottom() {
+      messageBox.scrollTop = messageBox.scrollHeight;
+    }
+
+    function addMessage(content, type = "bot") {
+      const msg = document.createElement("div");
+      msg.classList.add("message", type);
+
+      if (type === "bot") {
+        msg.innerHTML = marked.parse(content);
+        msg.querySelectorAll("pre code").forEach(block => {
+          hljs.highlightElement(block);
+        });
+      } else {
+        msg.textContent = content;
+      }
+
+      messageBox.appendChild(msg);
+      scrollToBottom();
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      addMessage(text, "user");
+      input.value = "";
+
+      const loadingMsg = document.createElement("div");
+      loadingMsg.classList.add("message", "bot", "loading");
+      loadingMsg.textContent = "Lỗi...";
+      messageBox.appendChild(loadingMsg);
+      scrollToBottom();
+
+      try {
+        const geminiKey = "AIzaSyCK1LJGvXw1nCZaKGL4mYMFf3I3SJw_FPc"; // dán key của bạn vào đây
+        const res = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-goog-api-key": geminiKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text }] }],
+            }),
+          }
+        );
+        const data = await res.json();
+        const answer =
+          data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+          "Xin lỗi, mình chưa hiểu câu hỏi này 😅";
+        loadingMsg.remove();
+        addMessage(answer, "bot");
+      } catch (err) {
+        console.error(err);
+        loadingMsg.textContent = "❌ Lỗi kết nối tới Gemini API.";
+      }
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        form.dispatchEvent(new Event("submit"));
+      }
+    });
+  </script>
+</body>
+</html>
